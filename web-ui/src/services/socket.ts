@@ -53,11 +53,19 @@ class SocketClient {
   };
 
   connect(): void {
-    if (this.socket?.connected) return;
+    // Prevent creating multiple sockets - check if socket exists, not just if connected
+    if (this.socket) {
+      if (this.socket.connected) {
+        console.log('WebSocket already connected');
+      } else {
+        console.log('WebSocket connection in progress');
+      }
+      return;
+    }
 
-    const token = localStorage.getItem('vdm-auth')
-      ? JSON.parse(localStorage.getItem('vdm-auth')!).state?.token
-      : null;
+    // Get token directly from authStore state
+    const token = useAuthStore.getState().token;
+    console.log('WebSocket connecting with token:', token ? 'present' : 'missing');
 
     this.socket = io('/', {
       path: '/socket.io',
@@ -66,12 +74,15 @@ class SocketClient {
     });
 
     this.socket.on('connect', () => {
-      console.log('WebSocket connected');
+      console.log('WebSocket connected, socket ID:', this.socket?.id);
       this.authenticated = false;
 
       // Authenticate with JWT token
       if (token) {
+        console.log('Sending authentication...');
         this.socket?.emit('authenticate', token);
+      } else {
+        console.warn('No token available for WebSocket authentication');
       }
     });
 
@@ -82,11 +93,13 @@ class SocketClient {
 
         // Re-subscribe to jobs after authentication
         if (this.subscribedJobs.size > 0) {
+          console.log('Re-subscribing to existing jobs:', Array.from(this.subscribedJobs));
           this.socket?.emit('subscribe', Array.from(this.subscribedJobs));
         }
 
         // Process any pending subscriptions
         if (this.pendingSubscriptions.length > 0) {
+          console.log('Processing pending subscriptions:', this.pendingSubscriptions);
           this.socket?.emit('subscribe', this.pendingSubscriptions);
           this.pendingSubscriptions = [];
         }
@@ -167,8 +180,10 @@ class SocketClient {
 
       // Queue subscription if not authenticated yet
       if (!this.authenticated) {
+        console.log(`Queueing subscription for job ${jobId} (not authenticated yet)`);
         this.pendingSubscriptions.push(jobId);
       } else {
+        console.log(`Subscribing to job ${jobId}`);
         this.socket?.emit('subscribe', [jobId]);
       }
     }

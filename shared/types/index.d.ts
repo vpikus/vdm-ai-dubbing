@@ -108,6 +108,7 @@ export interface ProgressPayload {
 export interface StateChangePayload {
     from: JobStatus;
     to: JobStatus;
+    resumeAt?: string;
 }
 /** Log event payload */
 export interface LogPayload {

@@ -20,11 +20,10 @@ const loginSchema = z.object({
 export async function authRoutes(fastify: FastifyInstance): Promise<void> {
   // Login
   // Rate limiting: 5 requests per minute (CRITICAL: prevent brute force attacks)
-  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.post(
     '/auth/login',
     {
-      preHandler: [fastify.rateLimit({ max: 5, timeWindow: '1 minute' })],
       config: {
         rateLimit: {
           max: 5,
@@ -94,11 +93,11 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
 
   // Logout
   // Rate limiting: 10 requests per minute (simple session revocation)
-  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.post(
     '/auth/logout',
     {
-      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 10, timeWindow: '1 minute' })],
+      preHandler: [fastify.authenticate],
       config: {
         rateLimit: {
           max: 10,
@@ -127,11 +126,11 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
 
   // Get current user
   // Rate limiting: 30 requests per minute (simple JWT decode and response)
-  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.get(
     '/auth/me',
     {
-      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 30, timeWindow: '1 minute' })],
+      preHandler: [fastify.authenticate],
       config: {
         rateLimit: {
           max: 30,

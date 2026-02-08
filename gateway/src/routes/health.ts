@@ -60,11 +60,10 @@ export const diskSpaceFreeGauge = new Gauge({
 export async function healthRoutes(fastify: FastifyInstance): Promise<void> {
   // Health check endpoint
   // Rate limiting: 100 requests per minute (monitoring tools check frequently)
-  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.get(
     '/healthz',
     {
-      preHandler: [fastify.rateLimit({ max: 100, timeWindow: '1 minute' })],
       config: {
         rateLimit: {
           max: 100,
@@ -127,11 +126,10 @@ export async function healthRoutes(fastify: FastifyInstance): Promise<void> {
   // Prometheus metrics endpoint
   if (config.enableMetrics) {
     // Rate limiting: 60 requests per minute (Prometheus scrapes with larger payloads)
-    // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
+    // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
     fastify.get(
       '/metrics',
       {
-        preHandler: [fastify.rateLimit({ max: 60, timeWindow: '1 minute' })],
         config: {
           rateLimit: {
             max: 60,
@@ -175,11 +173,10 @@ export async function healthRoutes(fastify: FastifyInstance): Promise<void> {
 
   // Readiness check (for Kubernetes)
   // Rate limiting: 100 requests per minute (K8s checks readiness frequently)
-  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.get(
     '/readyz',
     {
-      preHandler: [fastify.rateLimit({ max: 100, timeWindow: '1 minute' })],
       config: {
         rateLimit: {
           max: 100,
@@ -207,11 +204,10 @@ export async function healthRoutes(fastify: FastifyInstance): Promise<void> {
 
   // Liveness check (for Kubernetes)
   // Rate limiting: 200 requests per minute (K8s liveness probes are very frequent, this is lightweight)
-  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.get(
     '/livez',
     {
-      preHandler: [fastify.rateLimit({ max: 200, timeWindow: '1 minute' })],
       config: {
         rateLimit: {
           max: 200,

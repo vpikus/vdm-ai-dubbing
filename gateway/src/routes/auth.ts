@@ -19,70 +19,92 @@ const loginSchema = z.object({
 
 export async function authRoutes(fastify: FastifyInstance): Promise<void> {
   // Login
-  fastify.post('/auth/login', async (request: FastifyRequest, reply: FastifyReply) => {
-    const parseResult = loginSchema.safeParse(request.body);
+  // Rate limiting: 5 requests per minute (CRITICAL: prevent brute force attacks)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
+  fastify.post(
+    '/auth/login',
+    {
+      preHandler: [fastify.rateLimit({ max: 5, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '1 minute',
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const parseResult = loginSchema.safeParse(request.body);
 
-    if (!parseResult.success) {
-      return reply.status(400).send({
-        error: 'Validation failed',
-        code: 'VALIDATION_ERROR',
-        details: parseResult.error.flatten(),
-      });
-    }
-
-    const { username, password } = parseResult.data;
-
-    try {
-      const user = await verifyPassword(username, password);
-
-      if (!user) {
-        return reply.status(401).send({
-          error: 'Invalid credentials',
-          code: 'UNAUTHORIZED',
+      if (!parseResult.success) {
+        return reply.status(400).send({
+          error: 'Validation failed',
+          code: 'VALIDATION_ERROR',
+          details: parseResult.error.flatten(),
         });
       }
 
-      // Generate JWT token
-      const jti = ulid();
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+      const { username, password } = parseResult.data;
 
-      const token = fastify.jwt.sign(
-        {
-          sub: user.id,
-          username: user.username,
-          role: user.role,
-          jti,
-        },
-        {
-          expiresIn: config.jwtExpiresIn,
+      try {
+        const user = await verifyPassword(username, password);
+
+        if (!user) {
+          return reply.status(401).send({
+            error: 'Invalid credentials',
+            code: 'UNAUTHORIZED',
+          });
         }
-      );
 
-      // Store session
-      createSession(jti, user.id, expiresAt);
+        // Generate JWT token
+        const jti = ulid();
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
-      return reply.send({
-        token,
-        user: {
-          id: user.id,
-          username: user.username,
-          role: user.role,
-        },
-      });
-    } catch (err) {
-      fastify.log.error(err, 'Login failed');
-      return reply.status(500).send({
-        error: 'Login failed',
-        code: 'INTERNAL_ERROR',
-      });
+        const token = fastify.jwt.sign(
+          {
+            sub: user.id,
+            username: user.username,
+            role: user.role,
+            jti,
+          },
+          {
+            expiresIn: config.jwtExpiresIn,
+          }
+        );
+
+        // Store session
+        createSession(jti, user.id, expiresAt);
+
+        return reply.send({
+          token,
+          user: {
+            id: user.id,
+            username: user.username,
+            role: user.role,
+          },
+        });
+      } catch (err) {
+        fastify.log.error(err, 'Login failed');
+        return reply.status(500).send({
+          error: 'Login failed',
+          code: 'INTERNAL_ERROR',
+        });
+      }
     }
-  });
+  );
 
   // Logout
+  // Rate limiting: 10 requests per minute (simple session revocation)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.post(
     '/auth/logout',
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 10, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
       try {
@@ -104,10 +126,18 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Get current user
+  // Rate limiting: 30 requests per minute (simple JWT decode and response)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.get(
     '/auth/me',
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 30, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const user = request.user as {

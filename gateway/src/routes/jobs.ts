@@ -120,16 +120,36 @@ const logsQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).optional().default(0),
 });
 
+// ULID parameter schema for validation (26 chars, Crockford base32)
+const ulidParamSchema = {
+  type: 'object' as const,
+  properties: {
+    id: {
+      type: 'string' as const,
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$',
+    },
+  },
+  required: ['id'],
+};
+
 // =============================================================================
 // ROUTES
 // =============================================================================
 
 export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   // Create new job
+  // Rate limiting: 5 requests per minute (creates jobs, writes files, enqueues tasks)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.post(
     '/jobs',
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 5, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const parseResult = createJobSchema.safeParse(request.body);
@@ -191,10 +211,18 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // List jobs
+  // Rate limiting: 60 requests per minute (paginated list query)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.get(
     '/jobs',
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 60, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 60,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const parseResult = listJobsQuerySchema.safeParse(request.query);
@@ -226,10 +254,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Get job details
+  // Rate limiting: 30 requests per minute (multiple DB queries: job + media + events)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.get<{ Params: { id: string } }>(
     '/jobs/:id',
     {
-      preHandler: [fastify.authenticate],
+      schema: {
+        params: ulidParamSchema,
+      },
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 30, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -255,10 +294,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Control job (pause, resume, cancel, prioritize)
+  // Rate limiting: 30 requests per minute (DB updates, job priority changes)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.post<{ Params: { id: string } }>(
     '/jobs/:id/control',
     {
-      preHandler: [fastify.authenticate],
+      schema: {
+        params: ulidParamSchema,
+      },
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 30, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -333,10 +383,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Cancel job (convenience endpoint)
+  // Rate limiting: 20 requests per minute (DB operations + potential file cleanup)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.post<{ Params: { id: string } }>(
     '/jobs/:id/cancel',
     {
-      preHandler: [fastify.authenticate],
+      schema: {
+        params: ulidParamSchema,
+      },
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 20, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 20,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -385,10 +446,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Delete job
+  // Rate limiting: 10 requests per minute (DB deletion + file system cleanup)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.delete<{ Params: { id: string } }>(
     '/jobs/:id',
     {
-      preHandler: [fastify.authenticate],
+      schema: {
+        params: ulidParamSchema,
+      },
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 10, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -420,10 +492,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Retry failed job
+  // Rate limiting: 5 requests per minute (re-enqueues job, creates file paths)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.post<{ Params: { id: string } }>(
     '/jobs/:id/retry',
     {
-      preHandler: [fastify.authenticate],
+      schema: {
+        params: ulidParamSchema,
+      },
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 5, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -486,10 +569,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Resume failed job from last successful step
+  // Rate limiting: 3 requests per minute (complex logic: multiple DB queries, file system checks, path manipulation)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.post<{ Params: { id: string } }>(
     '/jobs/:id/resume',
     {
-      preHandler: [fastify.authenticate],
+      schema: {
+        params: ulidParamSchema,
+      },
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 3, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 3,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -621,10 +715,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Get job logs
+  // Rate limiting: 20 requests per minute (can fetch up to 1000 events per request)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.get<{ Params: { id: string } }>(
     '/jobs/:id/logs',
     {
-      preHandler: [fastify.authenticate],
+      schema: {
+        params: ulidParamSchema,
+      },
+      preHandler: [fastify.authenticate, fastify.rateLimit({ max: 20, timeWindow: '1 minute' })],
+      config: {
+        rateLimit: {
+          max: 20,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;

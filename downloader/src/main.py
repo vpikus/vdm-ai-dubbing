@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import traceback
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +130,7 @@ def process_job(
     event_publisher: EventPublisher,
     downloader: VideoDownloader,
     job_data: dict[str, Any],
+    from_status: str = JobStatus.QUEUED,
 ) -> None:
     """Process a single download job."""
     job = parse_job_data(job_data)
@@ -137,7 +139,7 @@ def process_job(
     log.info("Processing download job", url=job.url)
 
     # Publish state change
-    event_publisher.publish_state_change(job.job_id, JobStatus.QUEUED, JobStatus.DOWNLOADING)
+    event_publisher.publish_state_change(job.job_id, from_status, JobStatus.DOWNLOADING)
 
     try:
         # Perform download
@@ -219,6 +221,35 @@ def process_job(
         raise
 
 
+def get_throttle_delay(redis_client: redis.Redis) -> float:
+    """Read the download throttle delay setting from Redis."""
+    try:
+        value: bytes | None = redis_client.get("vdm:settings:downloadThrottleDelay")  # type: ignore[assignment]
+        return float(value) if value else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def wait_for_delay(
+    seconds: float,
+    redis_client: redis.Redis,
+    job_id: str,
+) -> bool:
+    """Wait for the throttle delay, checking for shutdown and cancellation each second.
+
+    Returns True if the delay completed normally, False if interrupted.
+    """
+    end_time = time.monotonic() + seconds
+    while time.monotonic() < end_time:
+        if shutdown_event.is_set():
+            return False
+        # Check if job was canceled during the delay
+        if redis_client.exists(f"vdm:canceled:{job_id}"):
+            return False
+        time.sleep(min(1.0, max(0, end_time - time.monotonic())))
+    return True
+
+
 def consume_jobs(
     redis_client: redis.Redis,
     event_publisher: EventPublisher,
@@ -226,6 +257,7 @@ def consume_jobs(
 ) -> None:
     """Consume jobs from the download queue."""
     queue_key = "download"
+    last_completion_time: float | None = None
 
     logger.info("Starting job consumer", queue=queue_key)
 
@@ -239,15 +271,49 @@ def consume_jobs(
 
             _, job_json = result  # type: ignore[misc]
             job_data = json.loads(job_json)
+            job_id = job_data["jobId"]
 
+            # --- Throttle delay ---
+            was_delayed = False
+            throttle_delay = get_throttle_delay(redis_client)
+            if throttle_delay > 0 and last_completion_time is not None:
+                elapsed = time.monotonic() - last_completion_time
+                remaining = throttle_delay - elapsed
+                if remaining > 0:
+                    was_delayed = True
+                    resume_at = (
+                        (datetime.now(UTC) + timedelta(seconds=remaining))
+                        .isoformat()
+                        .replace("+00:00", "Z")
+                    )
+
+                    event_publisher.publish_state_change(
+                        job_id,
+                        JobStatus.QUEUED,
+                        JobStatus.DELAYED,
+                        resume_at=resume_at,
+                    )
+                    event_publisher.publish_log(
+                        job_id,
+                        "info",
+                        f"Throttled: waiting {remaining:.0f}s before starting download",
+                    )
+
+                    if not wait_for_delay(remaining, redis_client, job_id):
+                        if redis_client.exists(f"vdm:canceled:{job_id}"):
+                            logger.info("Job canceled during delay", job_id=job_id)
+                        else:
+                            logger.info("Shutdown during delay", job_id=job_id)
+                        continue
+
+            from_status = JobStatus.DELAYED if was_delayed else JobStatus.QUEUED
             try:
-                process_job(redis_client, event_publisher, downloader, job_data)
+                process_job(redis_client, event_publisher, downloader, job_data, from_status)
             except Exception as e:
                 # Job failed, but continue processing other jobs
                 logger.error("Job processing failed", error=str(e))
 
-                # TODO: Implement retry logic with backoff
-                # For now, just log and continue
+            last_completion_time = time.monotonic()
 
         except redis.exceptions.ConnectionError as e:
             logger.error("Redis connection error", error=str(e))

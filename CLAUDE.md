@@ -37,10 +37,11 @@ cd web-ui && npm run dev      # Vite dev server with HMR
 cd web-ui && npm run lint     # ESLint
 
 # Python Workers (Downloader, Muxer)
-cd downloader && python -m src.main    # Run worker
-cd downloader && python -m pytest      # Run tests
-cd downloader && ruff check src/       # Lint
-cd downloader && mypy src/             # Type check
+# IMPORTANT: Always activate venv first with `source .venv/bin/activate`
+cd downloader && source .venv/bin/activate && python -m src.main    # Run worker
+cd downloader && source .venv/bin/activate && python -m pytest      # Run tests
+cd downloader && source .venv/bin/activate && ruff check src/       # Lint
+cd downloader && source .venv/bin/activate && mypy src/             # Type check
 
 # Dubber (Node.js)
 cd dubber && npm run dev      # Dev with tsx watch
@@ -77,16 +78,19 @@ Workers:
 
 ### Job State Machine
 ```
-QUEUED → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED] → MUXING → COMPLETE
-                                     (optional)
-         ↓ (on error)               ↓ (user action)
-       FAILED                     CANCELED
+QUEUED → [DELAYED] → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED] → MUXING → COMPLETE
+         (throttle)                               (optional)
+                      ↓ (on error)               ↓ (user action)
+                    FAILED                     CANCELED
 ```
+
+`DELAYED` is a virtual status — the DB stores `status='QUEUED'` + `resume_at IS NOT NULL`, and the API layer maps this to `DELAYED`. This avoids altering SQLite CHECK constraints. Delayed jobs auto-resume after the countdown and can be canceled during the wait.
 
 ### Key Design Patterns
 - **Event-Driven**: Workers publish to Redis Pub/Sub (`events:progress`, `events:state`, `events:log`, `events:error`); Gateway relays via WebSocket
 - **Queue-Based**: BullMQ with automatic retries and exponential backoff
 - **Atomic Files**: Downloads write to temp dir, move to library only on success
+- **Download Throttling**: Configurable delay between consecutive yt-dlp executions to prevent rate limiting. Implemented in the downloader worker — after BLPOP, it checks elapsed time since last completion and sleeps if needed. Settings stored in Redis (`vdm:settings:*`) for runtime mutability via REST API, seeded from env vars on startup. Cancellation during delay detected via Redis key `vdm:canceled:{jobId}`.
 
 ## Key Entry Points
 
@@ -110,6 +114,8 @@ POST   /api/jobs/:id/cancel         - Cancel job
 POST   /api/jobs/:id/retry          - Retry failed job
 POST   /api/jobs/:id/resume         - Resume failed dubbing job
 DELETE /api/jobs/:id                - Delete job
+GET    /api/settings                - Get settings
+PUT    /api/settings                - Update settings
 GET    /healthz                     - Health check
 GET    /metrics                     - Prometheus metrics
 ```
@@ -138,6 +144,7 @@ All configuration via environment variables. Copy `.env.example` to `.env` and c
 - `REDIS_PASSWORD` - Required (change from placeholder)
 - `JWT_SECRET` - Change for production
 - `TARGET_LANG` - Dubbing target language (default: ru)
+- `DOWNLOAD_THROTTLE_DELAY` - Seconds between consecutive downloads (default: 0, also configurable at runtime via Settings UI)
 
 See `.env.example` for complete reference.
 
@@ -147,3 +154,40 @@ Comprehensive C4 architecture documentation in `C4-Documentation/`:
 - `README.md` - Documentation index
 - `IMPLEMENTATION-PLAN.md` - 8-phase implementation roadmap
 - `c4-context.md`, `c4-container.md`, `c4-component*.md` - C4 model docs
+
+## Claude Code Instructions
+
+### Python Environment
+Always activate the virtual environment before running any Python commands (python, ruff, mypy, pytest, pip, etc.):
+```bash
+source .venv/bin/activate
+```
+
+### Documentation Lookup
+Use context7 MCP server (`resolve-library-id` + `get-library-docs`) to look up library documentation when working with dependencies.
+
+### Code Quality Checks
+Always run all configured code check tools at the end of every task:
+```bash
+# Gateway
+cd gateway && npx tsc --noEmit && npm run lint
+
+# Web UI
+cd web-ui && npx tsc --noEmit && npm run lint
+
+# Downloader
+cd downloader && source .venv/bin/activate && ruff check src/ && mypy src/
+
+# Muxer
+cd muxer && source .venv/bin/activate && ruff check src/ && mypy src/
+```
+Only run checks for services that were modified during the task.
+
+### Architecture Documentation
+At the end of every new feature or improvement, update the C4 architecture documentation in `C4-Documentation/` to reflect changes:
+- State machine diagrams (if job states changed)
+- API endpoints (if routes added/modified)
+- Component features and interfaces
+- Environment variables and configuration
+- Data flow descriptions
+- Mermaid diagrams (if component structure changed)

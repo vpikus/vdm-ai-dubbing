@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import rateLimit from '@fastify/rate-limit';
 import { rm, mkdir, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import {
@@ -7,13 +8,14 @@ import {
   getJobById,
   listJobs,
   updateJobStatus,
+  updateJobResumeAt,
   updateJobPriority,
   deleteJob,
   getMediaByJobId,
   getJobEvents,
   logJobEvent,
 } from '../db/jobs.js';
-import { enqueueDownload, enqueueDub, enqueueMux } from '../queue/client.js';
+import { enqueueDownload, enqueueDub, enqueueMux, getRedisClient } from '../queue/client.js';
 import { config } from '../config.js';
 import { join } from 'path';
 import type { JobStatus, CreateJobRequest, Job, Media } from '../../types/index.js';
@@ -119,16 +121,42 @@ const logsQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).optional().default(0),
 });
 
+// ULID parameter schema for validation (26 chars, Crockford base32)
+const ulidParamSchema = {
+  type: 'object' as const,
+  properties: {
+    id: {
+      type: 'string' as const,
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$',
+    },
+  },
+  required: ['id'],
+};
+
 // =============================================================================
 // ROUTES
 // =============================================================================
 
 export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
+  // Register rate limiting plugin for job routes
+  await fastify.register(rateLimit, {
+    max: 60,
+    timeWindow: '1 minute',
+  });
+
   // Create new job
+  // Rate limiting: 5 requests per minute (creates jobs, writes files, enqueues tasks)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.post(
     '/jobs',
     {
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const parseResult = createJobSchema.safeParse(request.body);
@@ -190,10 +218,18 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // List jobs
+  // Rate limiting: 60 requests per minute (paginated list query)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.get(
     '/jobs',
     {
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 60,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const parseResult = listJobsQuerySchema.safeParse(request.query);
@@ -225,10 +261,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Get job details
+  // Rate limiting: 30 requests per minute (multiple DB queries: job + media + events)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.get<{ Params: { id: string } }>(
     '/jobs/:id',
     {
+      schema: {
+        params: ulidParamSchema,
+      },
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -254,10 +301,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Control job (pause, resume, cancel, prioritize)
+  // Rate limiting: 30 requests per minute (DB updates, job priority changes)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.post<{ Params: { id: string } }>(
     '/jobs/:id/control',
     {
+      schema: {
+        params: ulidParamSchema,
+      },
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -332,10 +390,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Cancel job (convenience endpoint)
+  // Rate limiting: 20 requests per minute (DB operations + potential file cleanup)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.post<{ Params: { id: string } }>(
     '/jobs/:id/cancel',
     {
+      schema: {
+        params: ulidParamSchema,
+      },
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 20,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -357,6 +426,12 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       try {
+        // If job is DELAYED, signal the downloader to stop waiting
+        if (job.status === 'DELAYED') {
+          await getRedisClient().set(`vdm:canceled:${id}`, '1', 'EX', 300);
+          updateJobResumeAt(id, null);
+        }
+
         updateJobStatus(id, 'CANCELED');
         logJobEvent(id, 'state_change', { from: job.status, to: 'CANCELED' });
 
@@ -378,10 +453,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Delete job
+  // Rate limiting: 10 requests per minute (DB deletion + file system cleanup)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.delete<{ Params: { id: string } }>(
     '/jobs/:id',
     {
+      schema: {
+        params: ulidParamSchema,
+      },
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -413,10 +499,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Retry failed job
+  // Rate limiting: 5 requests per minute (re-enqueues job, creates file paths)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.post<{ Params: { id: string } }>(
     '/jobs/:id/retry',
     {
+      schema: {
+        params: ulidParamSchema,
+      },
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -479,10 +576,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Resume failed job from last successful step
+  // Rate limiting: 3 requests per minute (complex logic: multiple DB queries, file system checks, path manipulation)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.post<{ Params: { id: string } }>(
     '/jobs/:id/resume',
     {
+      schema: {
+        params: ulidParamSchema,
+      },
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 3,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;
@@ -614,10 +722,21 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Get job logs
+  // Rate limiting: 20 requests per minute (can fetch up to 1000 events per request)
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
   fastify.get<{ Params: { id: string } }>(
     '/jobs/:id/logs',
     {
+      schema: {
+        params: ulidParamSchema,
+      },
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 20,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const { id } = request.params;

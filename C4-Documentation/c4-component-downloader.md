@@ -7,13 +7,14 @@
 - **Technology**: Python 3.11+, yt-dlp, Redis queue consumer (single concurrency)
 
 ## Purpose
-The Download Worker Component is responsible for reliably downloading video and audio content from YouTube and any service supported by yt-dlp. It consumes jobs from a Redis queue with strict concurrency of 1 (enforcing sequential downloads), uses yt-dlp's Python API with progress hooks to emit real-time updates, downloads media to a temporary directory, and atomically moves completed files to the final library path.
+The Download Worker Component is responsible for reliably downloading video and audio content from YouTube and any service supported by yt-dlp. It consumes jobs from a Redis queue with strict concurrency of 1 (enforcing sequential downloads), uses yt-dlp's Python API with progress hooks to emit real-time updates, downloads media to a temporary directory, and atomically moves completed files to the final library path. It also implements configurable download throttling to enforce a minimum delay between consecutive downloads, preventing rate limiting by video platforms.
 
-This component solves the problem of reliable, single-threaded video acquisition with comprehensive progress tracking. The single-threaded design prevents bandwidth saturation and rate limiting while providing predictable, queue-based behavior. It handles format selection, subtitle extraction, metadata retrieval, and robust error handling with retries.
+This component solves the problem of reliable, single-threaded video acquisition with comprehensive progress tracking. The single-threaded design prevents bandwidth saturation and rate limiting while providing predictable, queue-based behavior. It handles format selection, subtitle extraction, metadata retrieval, download throttling with DELAYED status and countdown, and robust error handling with retries.
 
 ## Software Features
 - **yt-dlp Integration**: Uses yt-dlp Python API for video/audio download from 1000+ supported sites
 - **Single-threaded Queue**: Enforced concurrency of 1 via Redis queue to prevent parallel downloads
+- **Download Throttling**: Configurable delay between consecutive downloads (reads `vdm:settings:downloadThrottleDelay` from Redis). When active, jobs enter DELAYED status with a `resumeAt` timestamp and auto-resume after countdown. Cancellation during delay is detected via Redis key `vdm:canceled:{jobId}`.
 - **Progress Tracking**: Real-time progress hooks emitting percent, speed, ETA, downloaded bytes
 - **Format Selection**: Configurable format presets (bestvideo+bestaudio, best, audio-only, custom)
 - **Subtitle Extraction**: Download and embed subtitles when available (VTT, SRT)
@@ -74,7 +75,7 @@ This component contains the following code-level elements:
 - **Description**: Publish progress and state events for Gateway aggregation
 - **Channels Published**:
   - `events:progress` - Progress updates during download
-  - `events:state` - State change notifications (DOWNLOADING → DOWNLOADED)
+  - `events:state` - State change notifications (QUEUED → DELAYED, DELAYED → DOWNLOADING, DOWNLOADING → DOWNLOADED)
   - `events:log` - Log entries for debugging
   - `events:error` - Error events on failure
 - **Message Format**:
@@ -142,6 +143,7 @@ This component contains the following code-level elements:
 flowchart TB
     subgraph Downloader["Download Worker Container"]
         worker_main["🔄 Worker Main Loop<br/><i>Job orchestration</i>"]
+        throttle_handler["⏱️ Throttle Handler<br/><i>Download delay</i>"]
         ytdlp_wrapper["⬇️ yt-dlp Wrapper<br/><i>Progress hooks</i>"]
         progress_emitter["📡 Progress Emitter<br/><i>Pub/Sub events</i>"]
         file_manager["📁 File Manager<br/><i>Atomic move, cleanup</i>"]
@@ -155,6 +157,9 @@ flowchart TB
     ffmpeg["🎞️ FFmpeg"]
 
     worker_main -->|"Consume q:download"| redis
+    worker_main --> throttle_handler
+    throttle_handler -->|"Read throttle setting"| redis
+    throttle_handler --> progress_emitter
     worker_main --> ytdlp_wrapper
     ytdlp_wrapper -->|"HTTPS"| youtube
     ytdlp_wrapper --> progress_emitter
@@ -185,7 +190,7 @@ flowchart TB
 - Docker container with Python 3.11+ and FFmpeg installed
 - Single instance deployment (concurrency enforced by Redis queue)
 - Persistent volume for temp directory (`MEDIA_ROOT/tmp`)
-- Environment variables: REDIS_URL, MEDIA_ROOT, DOWNLOAD_TEMP_DIR, LOG_LEVEL
+- Environment variables: REDIS_URL, MEDIA_ROOT, DOWNLOAD_TEMP_DIR, DOWNLOAD_THROTTLE_DELAY, LOG_LEVEL
 - Graceful shutdown: finish current download before exit (SIGTERM handling)
 - Health check: optional HTTP endpoint on :8001/health or Redis ping
 - Resource limits: CPU and memory limits to prevent runaway downloads

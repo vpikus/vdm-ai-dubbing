@@ -21,6 +21,7 @@ import { initializeWebSocket, closeWebSocket, subscribeToRedisEvents } from './w
 import { jobRoutes } from './routes/jobs.js';
 import { authRoutes } from './routes/auth.js';
 import { healthRoutes } from './routes/health.js';
+import { settingsRoutes } from './routes/settings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -142,6 +143,7 @@ async function buildServer() {
     async function apiRoutes(api) {
       await api.register(authRoutes);
       await api.register(jobRoutes);
+      await api.register(settingsRoutes);
     },
     { prefix: '/api' }
   );
@@ -188,7 +190,16 @@ async function main() {
 
     // Initialize Redis connection
     console.log('Connecting to Redis...');
-    getRedisClient();
+    const redis = getRedisClient();
+
+    // Seed default settings from config if not already set
+    const existingDelay = await redis.get('vdm:settings:downloadThrottleDelay');
+    if (existingDelay === null) {
+      await redis.set(
+        'vdm:settings:downloadThrottleDelay',
+        config.downloadThrottleDelay.toString()
+      );
+    }
 
     // Initialize event listener for Redis Pub/Sub
     initializeEventListener();

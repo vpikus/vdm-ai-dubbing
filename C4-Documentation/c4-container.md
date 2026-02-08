@@ -53,7 +53,7 @@ This container deploys the Queue/Message Bus infrastructure:
 - **Description**: Event broadcast channels for worker-to-Gateway communication
 - **Channels**:
   - `events:progress` - Progress updates (percent, speed, ETA)
-  - `events:state` - State transitions (QUEUED → DOWNLOADING → COMPLETE)
+  - `events:state` - State transitions (QUEUED → DELAYED → DOWNLOADING → COMPLETE)
   - `events:log` - Log entries from workers
   - `events:error` - Error events and failures
 - **Message Format**: JSON with `{jobId, type, timestamp, payload}`
@@ -125,6 +125,8 @@ This container deploys the following components:
   - `GET /api/jobs/:id/logs` - Get job event logs
   - `POST /api/auth/login` - Authenticate user
   - `POST /api/auth/logout` - Logout user
+  - `GET /api/settings` - Get system settings (download throttle delay)
+  - `PUT /api/settings` - Update system settings
   - `GET /healthz` - Health check
   - `GET /metrics` - Prometheus metrics
 
@@ -194,9 +196,9 @@ This container deploys the following components:
 
 ### Purpose
 
-The Downloader Container reliably downloads video and audio content from YouTube and any service supported by yt-dlp. It consumes jobs from the `q:download` Redis queue with strict concurrency of 1 (enforcing sequential downloads), uses yt-dlp's Python API with progress hooks to emit real-time updates, downloads media to a temporary directory, and atomically moves completed files to the final library path.
+The Downloader Container reliably downloads video and audio content from YouTube and any service supported by yt-dlp. It consumes jobs from the `q:download` Redis queue with strict concurrency of 1 (enforcing sequential downloads), uses yt-dlp's Python API with progress hooks to emit real-time updates, downloads media to a temporary directory, and atomically moves completed files to the final library path. It also implements configurable download throttling — enforcing a delay between consecutive downloads to prevent rate limiting by video platforms.
 
-This container solves the problem of reliable, single-threaded video acquisition with comprehensive progress tracking. The single-threaded design prevents bandwidth saturation and rate limiting while providing predictable, queue-based behavior.
+This container solves the problem of reliable, single-threaded video acquisition with comprehensive progress tracking. The single-threaded design prevents bandwidth saturation and rate limiting while providing predictable, queue-based behavior. When throttling is active, jobs enter a DELAYED state with a visible countdown before downloading begins.
 
 ### Components
 
@@ -246,6 +248,7 @@ This container deploys the following component:
   - `REDIS_URL=redis://redis:6379`
   - `MEDIA_ROOT=/app/media`
   - `DOWNLOAD_TEMP_DIR=/app/media/tmp`
+  - `DOWNLOAD_THROTTLE_DELAY=0` - Seconds between consecutive downloads (also configurable at runtime via Settings API)
   - `LOG_LEVEL=info`
   - `MAX_RETRIES=3`
 - **Scaling**: Single instance (enforced by queue concurrency 1)
@@ -452,9 +455,10 @@ flowchart TB
 1. **User → Gateway**: User submits job via Web UI (REST API: POST /api/jobs)
 2. **Gateway → Redis**: Gateway enqueues job to q:download queue (BullMQ add())
 3. **Downloader → Redis**: Downloader consumes job from q:download (BullMQ worker)
-4. **Downloader → YouTube**: Downloader requests video via yt-dlp (HTTPS)
-5. **Downloader → Filesystem**: Downloader writes media to temp directory (POSIX)
-6. **Downloader → Redis**: Downloader publishes progress events to events:progress (Redis Pub/Sub)
+4. **Downloader → Redis**: Downloader checks throttle delay setting; if throttle is active, publishes QUEUED→DELAYED state change with `resumeAt` timestamp, then waits
+5. **Downloader → YouTube**: Downloader requests video via yt-dlp (HTTPS)
+6. **Downloader → Filesystem**: Downloader writes media to temp directory (POSIX)
+7. **Downloader → Redis**: Downloader publishes progress events to events:progress (Redis Pub/Sub)
 7. **Gateway ← Redis**: Gateway receives progress events (Redis Pub/Sub subscription)
 8. **Gateway → User**: Gateway relays progress to Web UI (WebSocket)
 9. **Downloader → Redis**: On completion, downloader enqueues job to q:dub (if dubbing requested)
@@ -474,7 +478,7 @@ flowchart TB
 
 All workers publish events to Redis Pub/Sub channels:
 - **events:progress**: Progress updates (percent, speed, ETA)
-- **events:state**: State transitions (DOWNLOADING → DUBBED → MUXING → COMPLETE)
+- **events:state**: State transitions (QUEUED → DELAYED → DOWNLOADING → DUBBED → MUXING → COMPLETE)
 - **events:log**: Debug and info logs from workers
 - **events:error**: Error events for failures and retries
 
@@ -531,6 +535,7 @@ REDIS_URL=redis://redis:6379
 REDIS_PASSWORD=secret
 MEDIA_ROOT=/app/media
 DB_PATH=/app/data/db.sqlite
+DOWNLOAD_THROTTLE_DELAY=0
 TARGET_LANG=ru
 DUBBING_CONCURRENCY=2
 MUXING_CONCURRENCY=1

@@ -4,6 +4,7 @@
 
 export type JobStatus =
   | 'QUEUED'
+  | 'DELAYED'
   | 'DOWNLOADING'
   | 'DOWNLOADED'
   | 'DUBBING'
@@ -33,6 +34,7 @@ export interface Job {
   status: JobStatus;
   retries: number;
   error?: string;
+  resumeAt?: string;
 }
 
 export interface Media {

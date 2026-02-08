@@ -183,15 +183,15 @@ Diagrams can be rendered in:
 ### Job State Machine
 
 ```
-QUEUED → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED →] MUXING → COMPLETE
-                                     └─────────────────┘
-                                     (optional, if dubbing enabled)
+QUEUED → [DELAYED] → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED →] MUXING → COMPLETE
+         (throttle)                               └─────────────────┘
+                                                  (optional, if dubbing enabled)
 
-                   ↓ (on error)
-                 FAILED
+                      ↓ (on error)
+                    FAILED
 
-                   ↓ (user action)
-                CANCELED
+                      ↓ (user action)
+                   CANCELED
 ```
 
 ### Data Flow
@@ -238,6 +238,7 @@ volumes:
    - `REDIS_PASSWORD` - Secure Redis password
    - `JWT_SECRET` - Strong random string for JWT tokens
    - `TARGET_LANG` - Target language for dubbing (default: ru)
+   - `DOWNLOAD_THROTTLE_DELAY` - Seconds between consecutive downloads (also configurable via UI)
    - `DUBBING_CONCURRENCY` - Number of concurrent dubbing workers
    - Other optional settings
 

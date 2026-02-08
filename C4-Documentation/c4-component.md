@@ -15,6 +15,7 @@ This document provides a comprehensive overview of all components in the **Video
   - Real-time progress monitoring via WebSocket
   - Job control (pause, resume, cancel, prioritize)
   - Per-job configuration (format, dubbing, language)
+  - Settings management (download throttle delay)
   - Log viewer and notifications
 
 ### 2. Gateway/Orchestrator Component
@@ -25,9 +26,10 @@ This document provides a comprehensive overview of all components in the **Video
 - **Documentation**: [c4-component-gateway.md](./c4-component-gateway.md)
 - **Key Features**:
   - REST and WebSocket APIs
-  - Job state machine management
+  - Job state machine management (including virtual DELAYED status)
   - Queue orchestration (enqueue to Redis)
   - Event aggregation from workers
+  - Settings management (runtime-configurable download throttle delay via Redis)
   - Authentication and CSRF protection
   - Health and metrics endpoints
 
@@ -40,6 +42,7 @@ This document provides a comprehensive overview of all components in the **Video
 - **Key Features**:
   - yt-dlp integration for 1000+ supported sites
   - Single-threaded queue processing (concurrency 1)
+  - Configurable download throttling (DELAYED status with countdown)
   - Real-time progress tracking
   - Format selection and subtitle extraction
   - Atomic file operations (temp → library)
@@ -191,6 +194,7 @@ The system follows a pipeline architecture with asynchronous job processing:
 
 2. **Download Phase** (Download Worker):
    - Download Worker consumes job from `q:download` (single-threaded)
+   - If download throttling is active and not enough time has passed since the last download, the worker transitions job to DELAYED with a `resumeAt` timestamp and waits
    - Uses yt-dlp to download video to temp directory
    - Emits progress events to `events:progress` channel
    - On completion, moves file to library path atomically
@@ -226,18 +230,19 @@ The system follows a pipeline architecture with asynchronous job processing:
 Jobs transition through the following states:
 
 ```
-QUEUED → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED →] MUXING → COMPLETE
-                                     └─────────────────┘
-                                     (optional, if dubbing enabled)
+QUEUED → [DELAYED] → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED →] MUXING → COMPLETE
+         (throttle)                               └─────────────────┘
+                                                  (optional, if dubbing enabled)
 
-                   ↓ (on error)
-                 FAILED
+                      ↓ (on error)
+                    FAILED
 
-                   ↓ (user action)
-                CANCELED
+                      ↓ (user action)
+                   CANCELED
 ```
 
 - **QUEUED**: Job created, waiting in q:download
+- **DELAYED**: Job waiting for download throttle delay to expire (virtual status — DB stores QUEUED + resume_at)
 - **DOWNLOADING**: Download Worker processing
 - **DOWNLOADED**: Download complete, video in library
 - **DUBBING**: Dubbing Worker extracting and translating audio (if requested)

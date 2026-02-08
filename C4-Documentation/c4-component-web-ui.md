@@ -18,6 +18,7 @@ This component solves the problem of providing an accessible, browser-based inte
 - **Job Control**: Cancel, retry, resume, and delete jobs
 - **Per-job Options**: Configure format presets, container type, dubbing settings, target language, lively voice
 - **Event Log Viewer**: Color-coded real-time and historical logs for each job
+- **Settings Management**: Configure download throttle delay via Settings dialog (runtime-configurable)
 - **Notifications**: Toast notifications for job actions (success/error) via Ant Design
 - **Job History**: Browse completed, failed, and canceled jobs
 - **Authentication**: Login/logout with JWT token-based auth
@@ -36,7 +37,9 @@ This component solves the problem of providing an accessible, browser-based inte
 | `JobDetail.tsx` | Modal with detailed job info, media metadata, and event log |
 | `AddJobDialog.tsx` | Job submission form with format/dubbing options |
 | `ProgressBar.tsx` | Custom progress bar with stage-specific colors |
-| `StatusBadge.tsx` | Status indicator tag with color mapping |
+| `SettingsDialog.tsx` | Settings modal with download throttle delay configuration |
+| `ThrottleCountdown.tsx` | Countdown timer for DELAYED jobs showing time until resume |
+| `StatusBadge.tsx` | Status indicator tag with color mapping (includes DELAYED status) |
 
 ### Services (`src/services/`)
 | Service | Description |
@@ -59,7 +62,7 @@ This component solves the problem of providing an accessible, browser-based inte
 ### Types (`src/types/`)
 | Type | Description |
 |------|-------------|
-| `JobStatus` | Enum: QUEUED, DOWNLOADING, DOWNLOADED, DUBBING, DUBBED, MUXING, COMPLETE, FAILED, CANCELED |
+| `JobStatus` | Enum: QUEUED, DELAYED, DOWNLOADING, DOWNLOADED, DUBBING, DUBBED, MUXING, COMPLETE, FAILED, CANCELED |
 | `Job` | Job summary with status, URL, options, timestamps |
 | `JobDetail` | Extended job with media metadata and event history |
 | `ProgressPayload` | Real-time progress data (stage, percent, speed, eta) |
@@ -79,6 +82,8 @@ This component solves the problem of providing an accessible, browser-based inte
   - `POST /api/jobs/{id}/retry` - Retry failed/canceled job from beginning
   - `POST /api/jobs/{id}/resume` - Resume failed dubbing job from last checkpoint
   - `DELETE /api/jobs/{id}` - Delete job and associated data
+  - `GET /api/settings` - Get system settings (download throttle delay)
+  - `PUT /api/settings` - Update system settings
 - **Error Handling**:
   - 401 responses trigger automatic logout
   - Errors displayed via notification service
@@ -123,6 +128,7 @@ flowchart TB
             job_item["📄 JobItem<br/><i>Job card</i>"]
             job_detail["🔍 JobDetail<br/><i>Detail modal</i>"]
             add_dialog["📝 AddJobDialog<br/><i>Submission form</i>"]
+            settings_dialog["⚙️ SettingsDialog<br/><i>Throttle config</i>"]
             login_form["🔐 LoginForm<br/><i>Authentication</i>"]
         end
 
@@ -148,6 +154,7 @@ flowchart TB
     app_shell --> header
     app_shell --> job_list
     app_shell --> add_dialog
+    app_shell --> settings_dialog
     app_shell --> login_form
     job_list --> job_item
     job_item --> job_detail
@@ -157,6 +164,7 @@ flowchart TB
     job_item --> job_store
     job_detail --> job_store
     add_dialog --> job_store
+    settings_dialog --> rest_client
     login_form --> auth_store
 
     job_store --> rest_client

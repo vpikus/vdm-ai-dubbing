@@ -119,4 +119,20 @@ export async function deleteJob(id: string): Promise<void> {
   });
 }
 
+// Settings endpoints
+export interface Settings {
+  downloadThrottleDelay: number;
+}
+
+export async function getSettings(): Promise<Settings> {
+  return request<Settings>('/settings');
+}
+
+export async function updateSettings(settings: Partial<Settings>): Promise<Settings> {
+  return request<Settings>('/settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+}
+
 export { ApiError };

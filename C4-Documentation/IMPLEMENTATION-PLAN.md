@@ -126,6 +126,8 @@ Based on OpenAPI spec (`apis/gateway-api.yaml`):
 - [ ] `GET /api/jobs/:id/logs` - Get job event logs
 - [ ] `POST /api/auth/login` - Basic authentication
 - [ ] `POST /api/auth/logout` - Session invalidation
+- [ ] `GET /api/settings` - Get system settings
+- [ ] `PUT /api/settings` - Update system settings (download throttle delay)
 - [ ] `GET /healthz` - Health check endpoint
 - [ ] `GET /metrics` - Prometheus metrics
 
@@ -184,6 +186,10 @@ downloader/
 #### 3.2 Queue Consumer
 - [ ] Connect to Redis using redis-py
 - [ ] Consume jobs from `q:download` with concurrency 1
+- [ ] Implement download throttling (configurable delay between consecutive downloads)
+  - Read `vdm:settings:downloadThrottleDelay` from Redis
+  - Transition to DELAYED status with `resumeAt` timestamp when throttle is active
+  - Sleep in 1s increments checking for cancellation via `vdm:canceled:{jobId}` Redis key
 - [ ] Implement job acknowledgment (ack/nack)
 - [ ] Handle graceful shutdown on SIGTERM
 - [ ] Implement retry logic with backoff
@@ -429,7 +435,13 @@ web-ui/
 - [ ] Delete completed/failed jobs
 - [ ] Batch operations (select multiple)
 
-#### 6.7 Job Details
+#### 6.7 Settings Management
+- [ ] Settings dialog accessible from sider menu
+- [ ] Download throttle delay configuration (InputNumber, 0-3600 seconds)
+- [ ] Fetch current settings on dialog open via `GET /api/settings`
+- [ ] Save settings via `PUT /api/settings` with success/error notifications
+
+#### 6.8 Job Details
 - [ ] Detailed job view (modal or drawer)
 - [ ] Media metadata display
 - [ ] Event log viewer with filtering

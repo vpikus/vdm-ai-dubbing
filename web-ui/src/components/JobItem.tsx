@@ -4,12 +4,21 @@ import { ExclamationCircleFilled } from '@ant-design/icons';
 import type { Job } from '../types';
 import { StatusBadge } from './StatusBadge';
 import { ProgressBar } from './ProgressBar';
+import { ThrottleCountdown } from './ThrottleCountdown';
 import { useJobStore } from '../store/jobStore';
 import { socketClient } from '../services/socket';
 
 const { Text } = Typography;
 
-const ACTIVE_STATUSES = ['QUEUED', 'DOWNLOADING', 'DOWNLOADED', 'DUBBING', 'DUBBED', 'MUXING'];
+const ACTIVE_STATUSES = [
+  'QUEUED',
+  'DELAYED',
+  'DOWNLOADING',
+  'DOWNLOADED',
+  'DUBBING',
+  'DUBBED',
+  'MUXING',
+];
 
 interface JobItemProps {
   job: Job;
@@ -172,7 +181,13 @@ export function JobItem({ job, onSelect }: JobItemProps) {
 
       {job.error && <Alert message={job.error} type="error" style={{ marginTop: 8 }} showIcon />}
 
-      {isActive && jobProgress && (
+      {job.status === 'DELAYED' && job.resumeAt && (
+        <div style={{ marginTop: 12 }}>
+          <ThrottleCountdown resumeAt={job.resumeAt} />
+        </div>
+      )}
+
+      {isActive && job.status !== 'DELAYED' && jobProgress && (
         <div style={{ marginTop: 12 }}>
           <ProgressBar
             percent={jobProgress.percent}

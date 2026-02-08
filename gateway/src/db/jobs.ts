@@ -32,6 +32,7 @@ interface JobRow {
   status: string;
   retries: number;
   error: string | null;
+  resume_at: string | null;
 }
 
 interface MediaRow {
@@ -70,6 +71,9 @@ interface JobEventRow {
 // =============================================================================
 
 function mapJobRow(row: JobRow): Job {
+  // Virtual DELAYED status: DB stores QUEUED + resume_at for delayed jobs
+  const status = row.status === 'QUEUED' && row.resume_at ? 'DELAYED' : (row.status as JobStatus);
+
   return {
     id: row.id,
     url: row.url,
@@ -83,9 +87,10 @@ function mapJobRow(row: JobRow): Job {
     outputContainer: row.output_container as OutputContainer,
     downloadSubtitles: row.download_subtitles === 1,
     priority: row.priority,
-    status: row.status as JobStatus,
+    status,
     retries: row.retries,
     error: row.error ?? undefined,
+    resumeAt: row.resume_at ? new Date(row.resume_at) : undefined,
   };
 }
 
@@ -177,8 +182,19 @@ export function listJobs(options: {
   const params: unknown[] = [];
 
   if (status) {
-    conditions.push('status = ?');
-    params.push(status);
+    // Handle virtual DELAYED status: DB stores QUEUED + resume_at for delayed jobs
+    if (status === 'DELAYED') {
+      conditions.push('status = ? AND resume_at IS NOT NULL');
+      params.push('QUEUED');
+    } else {
+      // For non-DELAYED statuses, exclude delayed jobs (QUEUED with resume_at)
+      if (status === 'QUEUED') {
+        conditions.push('status = ? AND resume_at IS NULL');
+      } else {
+        conditions.push('status = ?');
+      }
+      params.push(status);
+    }
   }
 
   if (search) {
@@ -235,6 +251,14 @@ export function incrementJobRetries(id: string): number {
 
 export function updateJobPriority(id: string, priority: number): void {
   runQuery('UPDATE jobs SET priority = ? WHERE id = ?', [priority, id]);
+}
+
+export function updateJobResumeAt(id: string, resumeAt: string | null): void {
+  runQuery('UPDATE jobs SET resume_at = ?, updated_at = ? WHERE id = ?', [
+    resumeAt,
+    new Date().toISOString(),
+    id,
+  ]);
 }
 
 export function deleteJob(id: string): boolean {

@@ -10,6 +10,7 @@
 /** Job status values matching SQLite constraint */
 export type JobStatus =
   | 'QUEUED'
+  | 'DELAYED'
   | 'DOWNLOADING'
   | 'DOWNLOADED'
   | 'DUBBING'
@@ -46,6 +47,7 @@ export interface Job {
   status: JobStatus;
   retries: number;
   error?: string;
+  resumeAt?: Date;
 }
 
 /** Job creation request */
@@ -155,6 +157,7 @@ export interface ProgressPayload {
 export interface StateChangePayload {
   from: JobStatus;
   to: JobStatus;
+  resumeAt?: string;
 }
 
 /** Log event payload */

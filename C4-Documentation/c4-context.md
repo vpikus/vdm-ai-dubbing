@@ -11,11 +11,11 @@ The **Video Download Manager with Optional Dubbing** is a web-based video downlo
 The system solves the problem of accessing foreign-language video content by combining reliable video acquisition with automated AI-powered voice-over translation. Users can download videos with the original audio track intact while adding a professionally mixed dubbed track in their target language, enabling them to switch between languages in their media player. The system handles all technical complexity (video downloading, audio extraction, translation, mixing, and multi-track packaging) through a simple web interface.
 
 Key capabilities include:
-- **Reliable video downloading** from YouTube and yt-dlp-supported services with format selection, subtitle extraction, and resume support
+- **Reliable video downloading** from YouTube and yt-dlp-supported services with format selection, subtitle extraction, resume support, and configurable download throttling to prevent rate limiting
 - **Optional AI voice-over dubbing** using Yandex Voice-Over Translation (VOT) for automated speech translation to target languages
 - **Professional audio mixing** with intelligent ducking that reduces original volume during dubbed speech for clear voice-over presentation
 - **Real-time progress monitoring** via WebSocket for live updates on download speed, completion percentage, and current stage
-- **Queue-based job management** with standard controls (pause, resume, cancel, prioritize) and persistent state across restarts
+- **Queue-based job management** with standard controls (pause, resume, cancel, prioritize), persistent state across restarts, and runtime-configurable settings
 - **Media library organization** with configurable folder structures, metadata extraction, and multi-track audio packaging for media player compatibility
 - **Production-ready deployment** via Docker Compose with horizontal scaling support, health monitoring, and Prometheus metrics
 
@@ -155,7 +155,7 @@ The system is designed for single-admin use in MVP, running on a local Linux ser
 **Persona**: Admin User
 
 1. **Open Web UI**: User navigates to application and sees queue view with active downloads
-2. **View Job List**: User sees list of jobs with current state (QUEUED, DOWNLOADING, DUBBING, MUXING, COMPLETE)
+2. **View Job List**: User sees list of jobs with current state (QUEUED, DELAYED, DOWNLOADING, DUBBING, MUXING, COMPLETE)
 3. **Select Active Job**: User clicks on DOWNLOADING job to expand details panel
 4. **Real-time Progress Bar**: User sees live progress bar updating (e.g., "45% - 2.3 MB/s - ETA 2m 15s")
 5. **View Worker Logs**: User clicks "Show Logs" tab to see real-time log entries from Download Worker

@@ -234,8 +234,8 @@ flowchart TB
     "type": "state_change",
     "timestamp": "2026-01-24T12:00:00Z",
     "payload": {
-      "from": "DOWNLOADING",
-      "to": "DOWNLOADED",
+      "from": "QUEUED",
+      "to": "DELAYED",
       "resumeAt": "2026-02-08T12:00:30Z"  // optional, present when to=DELAYED
     }
   }

@@ -14,6 +14,12 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
     '/settings',
     {
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (_request, reply) => {
       try {
@@ -40,6 +46,12 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
     '/settings',
     {
       preHandler: [fastify.authenticate],
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '1 minute',
+        },
+      },
     },
     async (request, reply) => {
       const parseResult = updateSettingsSchema.safeParse(request.body);

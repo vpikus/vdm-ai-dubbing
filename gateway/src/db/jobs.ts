@@ -182,8 +182,19 @@ export function listJobs(options: {
   const params: unknown[] = [];
 
   if (status) {
-    conditions.push('status = ?');
-    params.push(status);
+    // Handle virtual DELAYED status: DB stores QUEUED + resume_at for delayed jobs
+    if (status === 'DELAYED') {
+      conditions.push('status = ? AND resume_at IS NOT NULL');
+      params.push('QUEUED');
+    } else {
+      // For non-DELAYED statuses, exclude delayed jobs (QUEUED with resume_at)
+      if (status === 'QUEUED') {
+        conditions.push('status = ? AND resume_at IS NULL');
+      } else {
+        conditions.push('status = ?');
+      }
+      params.push(status);
+    }
   }
 
   if (search) {

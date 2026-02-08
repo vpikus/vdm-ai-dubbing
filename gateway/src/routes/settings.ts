@@ -1,6 +1,5 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import rateLimit from '@fastify/rate-limit';
 import { getRedisClient } from '../queue/client.js';
 
 const SETTINGS_KEY_PREFIX = 'vdm:settings:';
@@ -10,12 +9,6 @@ const updateSettingsSchema = z.object({
 });
 
 export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
-  // Register rate limiting plugin for settings routes
-  await fastify.register(rateLimit, {
-    max: 30,
-    timeWindow: '1 minute',
-  });
-
   // Get current settings
   // Rate limiting: 30 requests per minute per IP via @fastify/rate-limit
   // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit

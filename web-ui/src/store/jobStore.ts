@@ -10,12 +10,19 @@ interface JobProgress {
   eta?: number;
 }
 
+interface PendingStatusUpdate {
+  status: JobStatus;
+  error?: string;
+  resumeAt?: string;
+}
+
 interface JobState {
   jobs: Job[];
   selectedJob: JobDetail | null;
   progress: Record<string, JobProgress>;
   loading: boolean;
   error: string | null;
+  pendingUpdates: Record<string, PendingStatusUpdate>;
 
   // Actions
   fetchJobs: () => Promise<void>;
@@ -38,12 +45,37 @@ export const useJobStore = create<JobState>((set) => ({
   progress: {},
   loading: false,
   error: null,
+  pendingUpdates: {},
 
   fetchJobs: async () => {
     set({ loading: true, error: null });
     try {
       const jobs = await api.getJobs();
-      set({ jobs, loading: false });
+      set((state) => {
+        // Apply any pending updates to fetched jobs
+        const updatedJobs = jobs.map((job) => {
+          const pendingUpdate = state.pendingUpdates[job.id];
+          if (pendingUpdate) {
+            return {
+              ...job,
+              status: pendingUpdate.status,
+              error: pendingUpdate.error,
+              resumeAt: pendingUpdate.resumeAt,
+            };
+          }
+          return job;
+        });
+
+        // Clear pending updates for fetched jobs
+        const remainingUpdates = { ...state.pendingUpdates };
+        jobs.forEach((job) => delete remainingUpdates[job.id]);
+
+        return {
+          jobs: updatedJobs,
+          loading: false,
+          pendingUpdates: remainingUpdates,
+        };
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch jobs';
       set({ error: message, loading: false });
@@ -67,10 +99,28 @@ export const useJobStore = create<JobState>((set) => ({
     set({ loading: true, error: null });
     try {
       const job = await api.createJob({ url, ...options });
-      set((state) => ({
-        jobs: [job, ...state.jobs],
-        loading: false,
-      }));
+      set((state) => {
+        // Check if there's a pending status update for this job
+        const pendingUpdate = state.pendingUpdates[job.id];
+        const updatedJob = pendingUpdate
+          ? {
+              ...job,
+              status: pendingUpdate.status,
+              error: pendingUpdate.error,
+              resumeAt: pendingUpdate.resumeAt,
+            }
+          : job;
+
+        // Remove pending update if it exists
+        const remainingUpdates = { ...state.pendingUpdates };
+        delete remainingUpdates[job.id];
+
+        return {
+          jobs: [updatedJob, ...state.jobs],
+          loading: false,
+          pendingUpdates: remainingUpdates,
+        };
+      });
       showSuccess('Download added', 'Job has been queued for download');
       return job;
     } catch (err) {
@@ -149,10 +199,26 @@ export const useJobStore = create<JobState>((set) => ({
       const jobExists = state.jobs.some((j) => j.id === jobId);
 
       if (!jobExists) {
-        // Job not in store yet (race condition) - ignore for now
-        // The job will be fetched with correct status when API returns
-        console.log(`Received status update for unknown job ${jobId}, ignoring`);
-        return state;
+        // Job not in store yet (race condition) - queue the update
+        console.log(`Queueing status update for job ${jobId} (not in store yet): ${status}`);
+        return {
+          ...state,
+          pendingUpdates: {
+            ...state.pendingUpdates,
+            [jobId]: { status, error, resumeAt },
+          },
+        };
+      }
+
+      // Check if status actually changed to prevent unnecessary updates
+      const existingJob = state.jobs.find((j) => j.id === jobId);
+      if (
+        existingJob &&
+        existingJob.status === status &&
+        existingJob.error === error &&
+        existingJob.resumeAt === resumeAt
+      ) {
+        return state; // No-op, prevents pointless renders
       }
 
       return {
@@ -182,16 +248,32 @@ export const useJobStore = create<JobState>((set) => ({
   },
 
   updateJobProgress: (jobId: string, progress: ProgressPayload) => {
-    set((state) => ({
-      progress: {
-        ...state.progress,
-        [jobId]: {
-          stage: progress.stage,
-          percent: progress.percent,
-          speed: progress.speed,
-          eta: progress.eta,
+    set((state) => {
+      const prev = state.progress[jobId];
+      const next = {
+        stage: progress.stage,
+        percent: progress.percent,
+        speed: progress.speed,
+        eta: progress.eta,
+      };
+
+      // Bail out if nothing changed to prevent update loops
+      if (
+        prev &&
+        prev.stage === next.stage &&
+        prev.percent === next.percent &&
+        prev.speed === next.speed &&
+        prev.eta === next.eta
+      ) {
+        return state; // No-op, prevents pointless renders/loops
+      }
+
+      return {
+        progress: {
+          ...state.progress,
+          [jobId]: next,
         },
-      },
-    }));
+      };
+    });
   },
 }));

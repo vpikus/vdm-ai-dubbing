@@ -1,6 +1,5 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import rateLimit from '@fastify/rate-limit';
 import { rm, mkdir, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import {
@@ -18,7 +17,7 @@ import {
 import { enqueueDownload, enqueueDub, enqueueMux, getRedisClient } from '../queue/client.js';
 import { config } from '../config.js';
 import { join } from 'path';
-import type { JobStatus, CreateJobRequest, Job, Media } from '../../types/index.js';
+import type { JobStatus, CreateJobRequest, Job } from '../../types/index.js';
 
 // =============================================================================
 // FILENAME SANITIZATION
@@ -54,10 +53,10 @@ function sanitizeFilename(input: string): string {
 /**
  * Clean up all files associated with a job (temp directory and completed files)
  */
-async function cleanupJobFiles(job: Job, media?: Media): Promise<void> {
+async function cleanupJobFiles(job: Job): Promise<void> {
   const tempDir = join(config.mediaRoot, 'incomplete', job.id);
 
-  // Clean up temp directory
+  // Clean up temp directory (incomplete downloads only)
   if (existsSync(tempDir)) {
     try {
       await rm(tempDir, { recursive: true, force: true });
@@ -66,14 +65,9 @@ async function cleanupJobFiles(job: Job, media?: Media): Promise<void> {
     }
   }
 
-  // Clean up completed video file if exists
-  if (media?.videoPath && existsSync(media.videoPath)) {
-    try {
-      await rm(media.videoPath, { force: true });
-    } catch (err) {
-      console.error(`Failed to clean up video file ${media.videoPath}:`, err);
-    }
-  }
+  // NOTE: Completed video files are preserved when deleting jobs
+  // Only temp/incomplete files are removed
+  // This matches behavior of download managers like Transmission
 }
 
 // =============================================================================
@@ -138,12 +132,6 @@ const ulidParamSchema = {
 // =============================================================================
 
 export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
-  // Register rate limiting plugin for job routes
-  await fastify.register(rateLimit, {
-    max: 60,
-    timeWindow: '1 minute',
-  });
-
   // Create new job
   // Rate limiting: 5 requests per minute (creates jobs, writes files, enqueues tasks)
   // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit
@@ -436,8 +424,7 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
         logJobEvent(id, 'state_change', { from: job.status, to: 'CANCELED' });
 
         // Clean up temp files
-        const media = getMediaByJobId(id);
-        await cleanupJobFiles(job, media);
+        await cleanupJobFiles(job);
         logJobEvent(id, 'log', { level: 'info', message: 'Cleaned up temporary files' });
 
         const updatedJob = getJobById(id);
@@ -481,9 +468,9 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
         });
       }
 
-      // Clean up media files on disk before deleting from database
-      const media = getMediaByJobId(id);
-      await cleanupJobFiles(job, media);
+      // Clean up temp/incomplete files on disk before deleting from database
+      // Note: Completed files are preserved
+      await cleanupJobFiles(job);
 
       const deleted = deleteJob(id);
 

@@ -1,6 +1,5 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import rateLimit from '@fastify/rate-limit';
 import { verifyPassword, createSession, revokeSession } from '../db/users.js';
 import { ulid } from 'ulid';
 import { config } from '../config.js';
@@ -19,12 +18,6 @@ const loginSchema = z.object({
 // =============================================================================
 
 export async function authRoutes(fastify: FastifyInstance): Promise<void> {
-  // Register rate limiting plugin for auth routes
-  await fastify.register(rateLimit, {
-    max: 30,
-    timeWindow: '1 minute',
-  });
-
   // Login
   // Rate limiting: 5 requests per minute (CRITICAL: prevent brute force attacks)
   // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit

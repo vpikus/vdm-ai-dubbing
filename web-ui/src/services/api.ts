@@ -18,9 +18,8 @@ class ApiError extends Error {
 }
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('vdm-auth')
-    ? JSON.parse(localStorage.getItem('vdm-auth')!).state?.token
-    : null;
+  // Get token directly from authStore state
+  const token = useAuthStore.getState().token;
 
   const headers: HeadersInit = {
     ...options.headers,

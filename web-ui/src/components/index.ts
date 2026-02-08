@@ -4,5 +4,7 @@ export { JobList } from './JobList';
 export { JobItem } from './JobItem';
 export { JobDetail } from './JobDetail';
 export { AddJobDialog } from './AddJobDialog';
+export { SettingsDialog } from './SettingsDialog';
 export { ProgressBar } from './ProgressBar';
 export { StatusBadge } from './StatusBadge';
+export { ThrottleCountdown } from './ThrottleCountdown';

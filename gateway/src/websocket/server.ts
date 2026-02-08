@@ -2,7 +2,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { Server as HttpServer } from 'http';
 import jwt from 'jsonwebtoken';
 import { subscribeToAllEvents } from '../queue/client.js';
-import { updateJobStatus, logJobEvent, updateMedia } from '../db/jobs.js';
+import { updateJobStatus, updateJobResumeAt, logJobEvent, updateMedia } from '../db/jobs.js';
 import { config } from '../config.js';
 import type {
   ClientToServerEvents,
@@ -158,7 +158,20 @@ function handleRedisEvent(message: EventMessage): void {
       const statePayload = payload as StateChangePayload;
 
       // Update database (always)
-      updateJobStatus(jobId, statePayload.to as JobStatus);
+      if (statePayload.to === 'DELAYED') {
+        // Virtual status: don't write DELAYED to DB (would fail CHECK constraint).
+        // Instead set resume_at column; the mapper derives DELAYED from QUEUED + resume_at.
+        const resumeAt = (statePayload as StateChangePayload & { resumeAt?: string }).resumeAt;
+        if (resumeAt) {
+          updateJobResumeAt(jobId, resumeAt);
+        }
+      } else {
+        if (statePayload.from === 'DELAYED') {
+          // Clear resume_at when leaving DELAYED state
+          updateJobResumeAt(jobId, null);
+        }
+        updateJobStatus(jobId, statePayload.to as JobStatus);
+      }
       logJobEvent(jobId, 'state_change', statePayload as unknown as Record<string, unknown>);
 
       // Forward to WebSocket clients (only if io available)

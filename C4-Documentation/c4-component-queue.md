@@ -19,17 +19,19 @@ This component solves the problem of reliable, ordered job distribution with con
 - **Priority Support**: Job prioritization within queues (higher priority = earlier execution)
 - **Retry Logic**: Automatic retry with exponential backoff on job failure
 - **Job Persistence**: Jobs persist across Redis restarts (AOF or RDB enabled)
-- **Delayed Jobs**: Schedule jobs for future execution (not used in MVP but available)
+- **Delayed Jobs**: Download throttling uses a worker-side delay (not BullMQ delayed jobs) with DELAYED status and `resumeAt` timestamp
 - **Job Status Tracking**: Track job lifecycle (waiting, active, completed, failed)
 - **Dead Letter Queue**: Failed jobs after max retries moved to failed queue for inspection
 - **Pub/Sub Channels**: Event broadcasting from workers to Gateway
   - `events:progress`: Progress updates (percent, speed, ETA)
-  - `events:state`: State transitions (QUEUED → DOWNLOADING → COMPLETE)
+  - `events:state`: State transitions (QUEUED → DELAYED → DOWNLOADING → COMPLETE)
   - `events:log`: Log entries from workers
   - `events:error`: Error events and failures
 - **Fan-out Messaging**: Single publish reaches all subscribed consumers
 - **Channel Patterns**: Subscribe to multiple channels via pattern (e.g., `events:*`)
 - **At-least-once Delivery**: Pub/Sub messages delivered to all active subscribers
+- **Settings Storage**: Runtime-configurable settings stored as Redis keys (e.g., `vdm:settings:downloadThrottleDelay`), readable by workers and writable via Gateway Settings API
+- **Cancel Signaling**: Redis keys (`vdm:canceled:{jobId}` with TTL) for signaling cancellation to workers during throttle delay
 - **Backpressure Management**: Queue depth monitoring and blocking enqueue when threshold exceeded
 - **Graceful Shutdown**: Drain active jobs before worker shutdown
 
@@ -233,7 +235,8 @@ flowchart TB
     "timestamp": "2026-01-24T12:00:00Z",
     "payload": {
       "from": "DOWNLOADING",
-      "to": "DOWNLOADED"
+      "to": "DOWNLOADED",
+      "resumeAt": "2026-02-08T12:00:30Z"  // optional, present when to=DELAYED
     }
   }
   ```

@@ -25,7 +25,7 @@ export function JobList({ onSelectJob }: JobListProps) {
     });
 
     const unsubState = socketClient.onState((event) => {
-      updateJobStatus(event.jobId, event.status, event.error);
+      updateJobStatus(event.jobId, event.status, event.error, event.resumeAt);
     });
 
     return () => {
@@ -83,7 +83,7 @@ export function JobList({ onSelectJob }: JobListProps) {
   }
 
   const sortedJobs = [...jobs].sort((a, b) => {
-    const activeStatuses = ['DOWNLOADING', 'DUBBING', 'MUXING', 'QUEUED'];
+    const activeStatuses = ['DOWNLOADING', 'DUBBING', 'MUXING', 'QUEUED', 'DELAYED'];
     const aActive = activeStatuses.includes(a.status);
     const bActive = activeStatuses.includes(b.status);
 

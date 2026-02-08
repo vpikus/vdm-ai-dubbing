@@ -14,8 +14,9 @@ This component solves the problem of coordinating multiple heterogeneous workers
 ## Software Features
 - **REST API**: CRUD operations for jobs (create, read, update, delete, control)
 - **WebSocket API**: Real-time bidirectional communication for progress, state changes, logs, notifications
-- **Job Orchestration**: State machine management (QUEUED → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED] → MUXING → COMPLETE)
+- **Job Orchestration**: State machine management (QUEUED → [DELAYED] → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED] → MUXING → COMPLETE)
 - **Queue Management**: Enqueue jobs to Redis queues (q:download, q:dub, q:mux) based on job state and options
+- **Settings Management**: Runtime-configurable settings (download throttle delay) stored in Redis, seeded from environment variables on startup, accessible via REST API
 - **Event Aggregation**: Subscribe to Redis Pub/Sub channels (events:*) and relay to WebSocket clients
 - **Persistence Layer**: SQLite database for jobs, media metadata, job events, and audit logs
 - **Authentication**: Token-based auth with session management (MVP: basic auth, API tokens for CLI)
@@ -55,6 +56,8 @@ This component contains the following code-level elements:
   - `GET /api/jobs/:id/logs` - Retrieve job event logs with pagination
   - `POST /api/auth/login` - Authenticate with body `{ username, password }`, returns `{ token }`
   - `POST /api/auth/logout` - Invalidate session token
+  - `GET /api/settings` - Get system settings (download throttle delay)
+  - `PUT /api/settings` - Update system settings with body `{ downloadThrottleDelay: number }`
   - `GET /healthz` - Health check returning `{ status, uptime, dependencies: { redis, sqlite, filesystem }, timestamp }`
   - `GET /metrics` - Prometheus text format metrics
 
@@ -68,7 +71,7 @@ This component contains the following code-level elements:
   - `authenticate(token: string)` - Authenticate WebSocket connection
 - **Server → Client Events**:
   - `progress({ jobId, type, percent, speed, eta, stage })` - Progress update during download/dub/mux
-  - `state_change({ jobId, from, to, timestamp })` - Job state transition
+  - `state_change({ jobId, from, to, timestamp, resumeAt? })` - Job state transition (resumeAt included when transitioning to DELAYED)
   - `log({ jobId, level, message, timestamp })` - Real-time log entry
   - `notification({ type, title, message, severity })` - System notification
   - `job_added({ jobId, url, status })` - New job added to queue
@@ -102,12 +105,13 @@ This component contains the following code-level elements:
 - **Protocol**: SQLite 3 (better-sqlite3 or node-sqlite3)
 - **Description**: Persist job metadata, media information, and event logs
 - **Tables**:
-  - `jobs` - Job records with state, options, retry count
+  - `jobs` - Job records with state, options, retry count, resume_at (for DELAYED virtual status)
   - `media` - Media metadata (paths, duration, resolution, source info)
   - `job_events` - Event log for audit and debugging
 - **Operations**:
   - `insertJob(job)` - Create new job record
   - `updateJobState(jobId, newState)` - Update job state with timestamp
+  - `updateJobResumeAt(jobId, resumeAt)` - Set/clear resume_at for DELAYED virtual status
   - `getJobById(jobId)` - Retrieve job with media and events
   - `listJobs(filters)` - Query jobs with status, search, pagination
   - `insertEvent(jobId, event, payload)` - Log job event

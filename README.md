@@ -8,7 +8,8 @@ A queue-based video download manager with optional AI dubbing support. Built wit
 - Optional AI voice-over dubbing (via Yandex VOT) - supports Russian, English, Kazakh
 - Real-time progress updates via WebSocket
 - Queue-based job processing with BullMQ
-- Web UI for managing downloads
+- Configurable download throttling to prevent rate limiting
+- Web UI for managing downloads and settings
 
 ## Architecture
 
@@ -25,8 +26,10 @@ The system consists of 5 Docker containers:
 ### Job Pipeline
 
 ```
-QUEUED → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED] → MUXING → COMPLETE
+QUEUED → [DELAYED] → DOWNLOADING → DOWNLOADED → [DUBBING → DUBBED] → MUXING → COMPLETE
 ```
+
+When download throttling is enabled, jobs enter a `DELAYED` state with a visible countdown before downloading begins. This prevents rate limiting when many jobs are queued.
 
 ## Quick Start
 
@@ -94,6 +97,10 @@ make logs-f
 - `POST /api/jobs/:id/resume` - Resume failed dubbing job
 - `DELETE /api/jobs/:id` - Delete job
 
+### Settings
+- `GET /api/settings` - Get current settings
+- `PUT /api/settings` - Update settings
+
 ### Health
 - `GET /healthz` - Health check
 - `GET /readyz` - Readiness check
@@ -116,6 +123,7 @@ See `.env.example` for all configuration options.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `DOWNLOAD_THROTTLE_DELAY` | `0` | Seconds between consecutive downloads (also configurable via UI) |
 | `TARGET_LANG` | `ru` | Default dubbing language |
 | `DEFAULT_CONTAINER` | `mkv` | Output video format |
 | `DUCKING_LEVEL` | `0.3` | Original audio reduction during voice-over |

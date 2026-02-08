@@ -60,12 +60,20 @@ class EventPublisher:
         message = EventMessage.create(job_id, "progress", payload)
         self.publish("events:progress", message)
 
-    def publish_state_change(self, job_id: str, from_status: str, to_status: str) -> None:
+    def publish_state_change(
+        self,
+        job_id: str,
+        from_status: str,
+        to_status: str,
+        resume_at: str | None = None,
+    ) -> None:
         """Publish a state change event."""
-        payload = {
+        payload: dict[str, Any] = {
             "from": from_status,
             "to": to_status,
         }
+        if resume_at is not None:
+            payload["resumeAt"] = resume_at
         message = EventMessage.create(job_id, "state_change", payload)
         self.publish("events:state", message)
 

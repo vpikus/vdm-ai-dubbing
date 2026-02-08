@@ -7,13 +7,14 @@ import {
   getJobById,
   listJobs,
   updateJobStatus,
+  updateJobResumeAt,
   updateJobPriority,
   deleteJob,
   getMediaByJobId,
   getJobEvents,
   logJobEvent,
 } from '../db/jobs.js';
-import { enqueueDownload, enqueueDub, enqueueMux } from '../queue/client.js';
+import { enqueueDownload, enqueueDub, enqueueMux, getRedisClient } from '../queue/client.js';
 import { config } from '../config.js';
 import { join } from 'path';
 import type { JobStatus, CreateJobRequest, Job, Media } from '../../types/index.js';
@@ -357,6 +358,12 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       try {
+        // If job is DELAYED, signal the downloader to stop waiting
+        if (job.status === 'DELAYED') {
+          await getRedisClient().set(`vdm:canceled:${id}`, '1', 'EX', 300);
+          updateJobResumeAt(id, null);
+        }
+
         updateJobStatus(id, 'CANCELED');
         logJobEvent(id, 'state_change', { from: job.status, to: 'CANCELED' });
 

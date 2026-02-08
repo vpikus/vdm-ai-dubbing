@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { App as AntApp, Layout, Menu } from 'antd';
-import { UserOutlined, LogoutOutlined, PlusOutlined } from '@ant-design/icons';
+import { UserOutlined, LogoutOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { useAuthStore } from './store/authStore';
 import { useJobStore } from './store/jobStore';
-import { Header, LoginForm, JobList, JobDetail, AddJobDialog } from './components';
+import { Header, LoginForm, JobList, JobDetail, AddJobDialog, SettingsDialog } from './components';
 import type { Job } from './types';
 import { socketClient } from './services/socket';
 import { setNotificationApi } from './services/notification';
@@ -17,6 +17,7 @@ function App() {
   const { isAuthenticated, user, logout } = useAuthStore();
   const { fetchJob, selectedJob, clearSelectedJob } = useJobStore();
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(true);
 
@@ -63,6 +64,12 @@ function App() {
       icon: <PlusOutlined />,
       label: 'Add Download',
       onClick: () => setShowAddDialog(true),
+    },
+    {
+      key: 'settings',
+      icon: <SettingOutlined />,
+      label: 'Settings',
+      onClick: () => setShowSettingsDialog(true),
     },
     { type: 'divider' },
     {
@@ -116,6 +123,7 @@ function App() {
       </Layout>
 
       <AddJobDialog isOpen={showAddDialog} onClose={() => setShowAddDialog(false)} />
+      <SettingsDialog isOpen={showSettingsDialog} onClose={() => setShowSettingsDialog(false)} />
 
       {selectedJob && <JobDetail job={selectedJob} onClose={handleCloseDetail} />}
     </Layout>

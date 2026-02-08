@@ -15,6 +15,7 @@ export interface StateEvent {
   jobId: string;
   status: JobStatus;
   error?: string;
+  resumeAt?: string;
 }
 
 export interface LogEvent {
@@ -122,12 +123,16 @@ class SocketClient {
 
     this.socket.on(
       'state_change',
-      (data: { jobId: string; payload: { from: string; to: JobStatus; error?: string } }) => {
+      (data: {
+        jobId: string;
+        payload: { from: string; to: JobStatus; error?: string; resumeAt?: string };
+      }) => {
         this.handlers.state.forEach((handler) =>
           handler({
             jobId: data.jobId,
             status: data.payload.to,
             error: data.payload.error,
+            resumeAt: data.payload.resumeAt,
           })
         );
       }

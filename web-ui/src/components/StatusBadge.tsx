@@ -7,6 +7,7 @@ interface StatusBadgeProps {
 
 const statusConfig: Record<JobStatus, { label: string; color: string }> = {
   QUEUED: { label: 'Queued', color: 'default' },
+  DELAYED: { label: 'Delayed', color: 'gold' },
   DOWNLOADING: { label: 'Downloading', color: 'processing' },
   DOWNLOADED: { label: 'Downloaded', color: 'blue' },
   DUBBING: { label: 'Dubbing', color: 'purple' },

@@ -36,6 +36,9 @@ const configSchema = z.object({
   adminUsername: z.string().min(1),
   adminPassword: z.string().min(1),
 
+  // Download throttle
+  downloadThrottleDelay: z.coerce.number().default(0),
+
   // Queue concurrency
   downloadConcurrency: z.coerce.number().default(1),
   dubbingConcurrency: z.coerce.number().default(2),
@@ -65,6 +68,7 @@ function loadConfig() {
     jwtExpiresIn: process.env.JWT_EXPIRES_IN,
     adminUsername: process.env.ADMIN_USERNAME,
     adminPassword: process.env.ADMIN_PASSWORD,
+    downloadThrottleDelay: process.env.DOWNLOAD_THROTTLE_DELAY,
     downloadConcurrency: process.env.DOWNLOAD_CONCURRENCY,
     dubbingConcurrency: process.env.DUBBING_CONCURRENCY,
     muxingConcurrency: process.env.MUXING_CONCURRENCY,

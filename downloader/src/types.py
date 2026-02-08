@@ -10,6 +10,7 @@ class JobStatus(StrEnum):
     """Job status values."""
 
     QUEUED = "QUEUED"
+    DELAYED = "DELAYED"
     DOWNLOADING = "DOWNLOADING"
     DOWNLOADED = "DOWNLOADED"
     DUBBING = "DUBBING"

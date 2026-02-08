@@ -28,7 +28,7 @@ interface JobState {
   clearSelectedJob: () => void;
 
   // Real-time updates
-  updateJobStatus: (jobId: string, status: JobStatus, error?: string) => void;
+  updateJobStatus: (jobId: string, status: JobStatus, error?: string, resumeAt?: string) => void;
   updateJobProgress: (jobId: string, progress: ProgressPayload) => void;
 }
 
@@ -143,7 +143,7 @@ export const useJobStore = create<JobState>((set) => ({
     set({ selectedJob: null });
   },
 
-  updateJobStatus: (jobId: string, status: JobStatus, error?: string) => {
+  updateJobStatus: (jobId: string, status: JobStatus, error?: string, resumeAt?: string) => {
     set((state) => {
       // Check if job exists in the store
       const jobExists = state.jobs.some((j) => j.id === jobId);
@@ -158,7 +158,13 @@ export const useJobStore = create<JobState>((set) => ({
       return {
         jobs: state.jobs.map((j) =>
           j.id === jobId
-            ? { ...j, status, error: error ?? undefined, updatedAt: new Date().toISOString() }
+            ? {
+                ...j,
+                status,
+                error: error ?? undefined,
+                resumeAt: resumeAt ?? undefined,
+                updatedAt: new Date().toISOString(),
+              }
             : j
         ),
         selectedJob:
@@ -167,6 +173,7 @@ export const useJobStore = create<JobState>((set) => ({
                 ...state.selectedJob,
                 status,
                 error: error ?? undefined,
+                resumeAt: resumeAt ?? undefined,
                 updatedAt: new Date().toISOString(),
               }
             : state.selectedJob,

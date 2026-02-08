@@ -1,40 +1,41 @@
 /**
  * Global Notification Service
+ *
+ * Uses Ant Design's context-aware notification API (via App.useApp())
+ * so that ConfigProvider theme tokens are applied automatically.
  */
 
-import { notification } from 'antd';
+import type { NotificationInstance } from 'antd/es/notification/interface';
 
-const darkStyle = {
-  background: '#1f2937',
-  color: 'rgba(255, 255, 255, 0.87)',
-};
+let notificationApi: NotificationInstance | null = null;
+
+export function setNotificationApi(api: NotificationInstance): void {
+  notificationApi = api;
+}
 
 export function showError(message: string, description?: string): void {
-  notification.error({
+  notificationApi?.error({
     message,
     description,
     placement: 'topRight',
     duration: 5,
-    style: darkStyle,
   });
 }
 
 export function showSuccess(message: string, description?: string): void {
-  notification.success({
+  notificationApi?.success({
     message,
     description,
     placement: 'topRight',
     duration: 3,
-    style: darkStyle,
   });
 }
 
 export function showWarning(message: string, description?: string): void {
-  notification.warning({
+  notificationApi?.warning({
     message,
     description,
     placement: 'topRight',
     duration: 4,
-    style: darkStyle,
   });
 }

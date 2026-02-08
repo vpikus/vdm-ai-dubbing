@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Layout, Menu } from 'antd';
+import { App as AntApp, Layout, Menu } from 'antd';
 import { UserOutlined, LogoutOutlined, PlusOutlined } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { useAuthStore } from './store/authStore';
@@ -7,6 +7,7 @@ import { useJobStore } from './store/jobStore';
 import { Header, LoginForm, JobList, JobDetail, AddJobDialog } from './components';
 import type { Job } from './types';
 import { socketClient } from './services/socket';
+import { setNotificationApi } from './services/notification';
 
 const { Content, Sider } = Layout;
 
@@ -18,6 +19,12 @@ function App() {
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(true);
+
+  const { notification } = AntApp.useApp();
+
+  useEffect(() => {
+    setNotificationApi(notification);
+  }, [notification]);
 
   useEffect(() => {
     if (isAuthenticated) {

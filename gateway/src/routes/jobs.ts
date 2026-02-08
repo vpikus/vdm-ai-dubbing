@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import rateLimit from '@fastify/rate-limit';
 import { rm, mkdir, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import {
@@ -137,6 +138,12 @@ const ulidParamSchema = {
 // =============================================================================
 
 export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
+  // Register rate limiting plugin for job routes
+  await fastify.register(rateLimit, {
+    max: 60,
+    timeWindow: '1 minute',
+  });
+
   // Create new job
   // Rate limiting: 5 requests per minute (creates jobs, writes files, enqueues tasks)
   // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit

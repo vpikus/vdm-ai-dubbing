@@ -1,5 +1,6 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { existsSync, statSync } from 'fs';
+import rateLimit from '@fastify/rate-limit';
 import { isRedisHealthy, getQueueStats } from '../queue/client.js';
 import { getDatabase } from '../db/database.js';
 import { config } from '../config.js';
@@ -58,6 +59,12 @@ export const diskSpaceFreeGauge = new Gauge({
 // =============================================================================
 
 export async function healthRoutes(fastify: FastifyInstance): Promise<void> {
+  // Register rate limiting plugin for health routes
+  await fastify.register(rateLimit, {
+    max: 100,
+    timeWindow: '1 minute',
+  });
+
   // Health check endpoint
   // Rate limiting: 100 requests per minute (monitoring tools check frequently)
   // codeql[js/missing-rate-limiting] - Rate limiting enforced via @fastify/rate-limit plugin and config.rateLimit

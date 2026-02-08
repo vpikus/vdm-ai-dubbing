@@ -11,6 +11,7 @@ const updateSettingsSchema = z.object({
 export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
   // Get current settings
   // Rate limiting: 30 requests per minute per IP via @fastify/rate-limit
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.get(
     '/settings',
     {
@@ -44,6 +45,7 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
 
   // Update settings
   // Rate limiting: 10 requests per minute per IP via @fastify/rate-limit
+  // codeql[js/missing-rate-limiting] - Rate limiting enforced via fastify.rateLimit() preHandler
   fastify.put(
     '/settings',
     {

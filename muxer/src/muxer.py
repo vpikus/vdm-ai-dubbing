@@ -164,12 +164,16 @@ class AudioMuxer:
 
         The original audio volume is reduced when dubbed audio is present.
         """
-        # Simple ducking: reduce original volume and mix with dubbed
-        # For more sophisticated ducking, use sidechain compression
+        # Simple ducking: reduce original volume and mix with dubbed.
+        # The dubbed audio from VOT.js can be shorter than the video (e.g. ~10 min limit).
+        # apad extends the dubbed stream with silence so amix doesn't truncate the mix
+        # at the dubbed audio's EOF. duration=first caps the output to the original audio
+        # length (= full video length), discarding any excess silence from apad.
         filter_complex = (
             f"[0:a]volume={ducking_level}[orig];"
-            f"[1:a]volume=1.0[dub];"
-            f"[orig][dub]amix=inputs=2:duration=longest:normalize=0[out]"
+            f"[1:a]apad[dub_padded];"
+            f"[dub_padded]volume=1.0[dub];"
+            f"[orig][dub]amix=inputs=2:duration=first:normalize=0[out]"
         )
 
         cmd = [

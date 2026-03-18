@@ -8,8 +8,8 @@ WORKDIR /app
 # Copy package files
 COPY package.json package-lock.json* ./
 
-# Install dependencies
-RUN npm ci
+# Install dependencies (--legacy-peer-deps: eslint-plugin-react* hasn't declared ESLint 10 peer dep yet)
+RUN npm ci --legacy-peer-deps
 
 # Copy source
 COPY . .

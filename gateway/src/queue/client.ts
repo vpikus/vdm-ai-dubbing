@@ -87,37 +87,43 @@ const defaultJobOptions = {
   },
 };
 
+const bullmqConnection = {
+  url: config.redisUrl,
+  maxRetriesPerRequest: null as null,
+  enableReadyCheck: false,
+};
+
 export function getDownloadQueue(): Queue<DownloadJobData> {
   if (!downloadQueue) {
     downloadQueue = new Queue<DownloadJobData>('download', {
-      connection: getRedisClient(),
+      connection: bullmqConnection,
       defaultJobOptions,
     });
   }
 
-  return downloadQueue;
+  return downloadQueue!;
 }
 
 export function getDubQueue(): Queue<DubJobData> {
   if (!dubQueue) {
     dubQueue = new Queue<DubJobData>('dub', {
-      connection: getRedisClient(),
+      connection: bullmqConnection,
       defaultJobOptions,
     });
   }
 
-  return dubQueue;
+  return dubQueue!;
 }
 
 export function getMuxQueue(): Queue<MuxJobData> {
   if (!muxQueue) {
     muxQueue = new Queue<MuxJobData>('mux', {
-      connection: getRedisClient(),
+      connection: bullmqConnection,
       defaultJobOptions,
     });
   }
 
-  return muxQueue;
+  return muxQueue!;
 }
 
 export async function closeQueues(): Promise<void> {
@@ -160,7 +166,19 @@ export async function enqueueDownload(
     priority,
   });
 
-  // Also push to simple Redis list for Python worker compatibility
+  // Also push to simple Redis list for Python worker compatibility.
+  // Remove any stale entries for this jobId first (cancel+retry produces duplicates otherwise).
+  const entries = await getRedisClient().lrange('download', 0, -1);
+  for (const entry of entries) {
+    try {
+      const parsed = JSON.parse(entry) as { jobId?: string };
+      if (parsed.jobId === jobId) {
+        await getRedisClient().lrem('download', 0, entry);
+      }
+    } catch {
+      // ignore malformed entries
+    }
+  }
   await getRedisClient().rpush('download', JSON.stringify(data));
 }
 

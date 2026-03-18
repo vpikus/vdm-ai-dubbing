@@ -273,6 +273,11 @@ def consume_jobs(
             job_data = json.loads(job_json)
             job_id = job_data["jobId"]
 
+            # Skip jobs that were canceled before the downloader reached them
+            if redis_client.exists(f"vdm:canceled:{job_id}"):
+                logger.info("Skipping canceled job", job_id=job_id)
+                continue
+
             # --- Throttle delay ---
             was_delayed = False
             throttle_delay = get_throttle_delay(redis_client)

@@ -1,5 +1,4 @@
 import { Worker, Job } from 'bullmq';
-import Redis from 'ioredis';
 import { config } from './config.js';
 import { performDubbing } from './dubber.js';
 import { publishStateChange, publishLog, publishError, closeRedis, getRedis } from './events.js';
@@ -13,11 +12,6 @@ function redactRedisUrl(url: string): string {
 console.log('Starting Dubbing Worker...');
 console.log(`Redis URL: ${redactRedisUrl(config.redisUrl)}`);
 console.log(`Concurrency: ${config.concurrency}`);
-
-// Create Redis connection for BullMQ
-const connection = new Redis(config.redisUrl, {
-  maxRetriesPerRequest: null,
-});
 
 // Create worker
 const worker = new Worker<DubJobData>(
@@ -57,7 +51,7 @@ const worker = new Worker<DubJobData>(
     }
   },
   {
-    connection,
+    connection: { url: config.redisUrl, maxRetriesPerRequest: null as null },
     concurrency: config.concurrency,
     removeOnComplete: { count: 100 },
     removeOnFail: { count: 500 },
@@ -109,8 +103,8 @@ async function shutdown(signal: string): Promise<void> {
     await worker.close();
     console.log('Worker closed');
 
-    // Close Redis connections in parallel
-    await Promise.all([closeRedis(), connection.quit()]);
+    // Close Redis connections
+    await closeRedis();
 
     console.log('Shutdown complete');
     process.exit(0);

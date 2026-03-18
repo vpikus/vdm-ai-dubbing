@@ -528,6 +528,9 @@ export async function jobRoutes(fastify: FastifyInstance): Promise<void> {
         logJobEvent(id, 'retry', { previousStatus: job.status });
         logJobEvent(id, 'state_change', { from: job.status, to: 'QUEUED' });
 
+        // Clear any lingering cancel signal so the downloader doesn't skip this job
+        await getRedisClient().del(`vdm:canceled:${id}`);
+
         // Generate file paths
         const tempDir = join(config.mediaRoot, 'incomplete', job.id);
         const finalPath = join(config.mediaRoot, 'complete', `${job.id}.${job.outputContainer}`);

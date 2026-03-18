@@ -93,15 +93,17 @@ export async function performDubbing(job: DubJobData): Promise<string> {
 
     // Poll until translation is complete
     let pollCount = 0;
-    const maxPolls = 60; // Max 10 minutes (10 sec intervals)
+    const maxPolls = 1440; // Max 4 hours (10 sec intervals) — matches VOT.js service limit
+    const pollStartTime = Date.now();
 
     while (!response.translated && pollCount < maxPolls) {
       pollCount++;
       const waitTime = (response.remainingTime || 10) * 1000;
+      const elapsedMin = Math.round((Date.now() - pollStartTime) / 60000);
       console.log(
         `Translation in progress, waiting ${waitTime / 1000}s... (attempt ${pollCount}/${maxPolls})`
       );
-      await publishLog(jobId, 'info', `Waiting for translation... (${pollCount}/${maxPolls})`);
+      await publishLog(jobId, 'info', `Waiting for translation... (~${elapsedMin}min elapsed, attempt ${pollCount})`);
       await publishProgress(jobId, 'dubbing', 30 + Math.min(25, pollCount));
 
       await new Promise((resolve) => setTimeout(resolve, waitTime));
